@@ -6,7 +6,10 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 dias
 // Webhook n8n (env var AB_TRACKING_WEBHOOK_URL). Sem ela, tracking é no-op.
 function trackAssignment(event, variant, request) {
   const webhookUrl = process.env.AB_TRACKING_WEBHOOK_URL;
-  if (!webhookUrl) return;
+  if (!webhookUrl) {
+    console.warn('[ab-tracking] AB_TRACKING_WEBHOOK_URL não setada, pulando tracking');
+    return;
+  }
 
   const payload = {
     variant,
@@ -22,7 +25,18 @@ function trackAssignment(event, variant, request) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(3000),
-  }).catch(() => {}); // nunca deixa falha de tracking derrubar a página
+  })
+    .then((res) => {
+      if (!res.ok) {
+        console.error(`[ab-tracking] webhook respondeu ${res.status} ${res.statusText}`);
+      } else {
+        console.log(`[ab-tracking] enviado (variant=${variant})`);
+      }
+    })
+    .catch((err) => {
+      // nunca deixa falha de tracking derrubar a página, mas loga pra dar pra debugar
+      console.error('[ab-tracking] falha ao enviar webhook:', err?.name, err?.message);
+    });
 
   event.waitUntil(send);
 }
